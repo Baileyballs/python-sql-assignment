@@ -1,0 +1,181 @@
+
+import sqlite3
+import matplotlib.pyplot as plt
+
+# -----------------------------
+# 1. Database Setup
+# -----------------------------
+conn = sqlite3.connect("company.db")
+cursor = conn.cursor()
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS departments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE
+);
+""")
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS employees (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT,
+    age INTEGER,
+    department_id INTEGER,
+    salary REAL,
+    FOREIGN KEY (department_id) REFERENCES departments(id)
+);
+""")
+
+conn.commit()
+
+
+# -----------------------------
+# Helper Functions
+# -----------------------------
+def get_department_id(name):
+    cursor.execute("SELECT id FROM departments WHERE name = ?", (name,))
+    row = cursor.fetchone()
+    if row:
+        return row[0]
+    return None
+
+
+# -----------------------------
+# CRUD Operations
+# -----------------------------
+def add_department():
+    dept = input("Enter department name: ")
+    try:
+        cursor.execute("INSERT INTO departments (name) VALUES (?)", (dept,))
+        conn.commit()
+        print("Department added!")
+    except sqlite3.IntegrityError:
+        print("Department already exists.")
+
+
+def add_employee():
+    name = input("Enter Employee Name: ")
+    age = int(input("Enter Age: "))
+    dept_name = input("Enter Department: ")
+
+    dept_id = get_department_id(dept_name)
+    if not dept_id:
+        print("Department does not exist. Add it first.")
+        return
+
+    salary = float(input("Enter Salary: "))
+
+    cursor.execute("""
+        INSERT INTO employees (name, age, department_id, salary)
+        VALUES (?, ?, ?, ?)
+    """, (name, age, dept_id, salary))
+
+    conn.commit()
+    print("Employee added successfully!")
+
+
+def update_salary():
+    emp_id = int(input("Enter Employee ID: "))
+    new_salary = float(input("Enter New Salary: "))
+
+    cursor.execute("UPDATE employees SET salary = ? WHERE id = ?", (new_salary, emp_id))
+    conn.commit()
+
+    if cursor.rowcount == 0:
+        print("Invalid employee ID.")
+    else:
+        print("Salary updated!")
+
+
+def delete_employee():
+    emp_id = int(input("Enter Employee ID: "))
+    cursor.execute("DELETE FROM employees WHERE id = ?", (emp_id,))
+    conn.commit()
+
+    if cursor.rowcount == 0:
+        print("Invalid employee ID.")
+    else:
+        print("Employee deleted.")
+
+
+def view_all_employees():
+    cursor.execute("""
+        SELECT employees.id, employees.name, employees.age,
+               departments.name, employees.salary
+        FROM employees
+        JOIN departments ON employees.department_id = departments.id
+    """)
+
+    rows = cursor.fetchall()
+    for row in rows:
+        print(row)
+
+
+def employee_count_by_department():
+    cursor.execute("""
+        SELECT departments.name, COUNT(employees.id)
+        FROM departments
+        LEFT JOIN employees ON employees.department_id = departments.id
+        GROUP BY departments.name
+    """)
+
+    rows = cursor.fetchall()
+
+    print("Department | Employee Count")
+    for dept, count in rows:
+        print(f"{dept:<10} | {count}")
+
+    # Plot bar chart
+    departments = [r[0] for r in rows]
+    counts = [r[1] for r in rows]
+
+    plt.bar(departments, counts)
+    plt.title("Employee Count by Department")
+    plt.xlabel("Department")
+    plt.ylabel("Count")
+    plt.tight_layout()
+    plt.show()
+
+    print("Bar Chart Generated!")
+
+
+
+# -----------------------------
+# Main Menu Loop
+# -----------------------------
+def main():
+    while True:
+        print("""
+Welcome to Employee Management System
+1. Add New Department
+2. Add New Employee
+3. Update Employee Salary
+4. Delete Employee
+5. View All Employees
+6. Show Employee Count by Department
+7. Exit
+""")
+
+        choice = input("Enter your choice: ")
+
+        if choice == "1":
+            add_department()
+        elif choice == "2":
+            add_employee()
+        elif choice == "3":
+            update_salary()
+        elif choice == "4":
+            delete_employee()
+        elif choice == "5":
+            view_all_employees()
+        elif choice == "6":
+            employee_count_by_department()
+        elif choice == "7":
+            print("Goodbye!")
+            break
+        else:
+            print("Invalid choice, try again.")
+
+
+if __name__ == "__main__":
+    main()
